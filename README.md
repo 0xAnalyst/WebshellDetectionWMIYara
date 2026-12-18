@@ -1,177 +1,165 @@
 # Webshell Detection Through WMI Event Subscription and Yara Rules
 
-ASPX webshell detection using WMI permanent event subscriptions, YARA rules, Sigma rules, and PowerShell behavioral monitors. Covers static file scanning, process chain analysis, memory scanning, network telemetry, and SIEM correlation.
+ASPX webshell detection on the IIS host itself: a WMI permanent event subscription that runs YARA
+whenever a file lands in a web root, plus YARA rules for modern ASPX tradecraft, the IIS worker's
+process chain, process memory and network captures.
 
 ![Threat Hunting](https://img.shields.io/badge/purpose-threat%20hunting-blue)
 ![Platform](https://img.shields.io/badge/platform-IIS%20%2F%20Windows-lightgrey)
 ![YARA](https://img.shields.io/badge/rules-YARA-green)
-![Sigma](https://img.shields.io/badge/rules-Sigma-blue)
+
+> **Companion project:** [Webshell Watch](https://github.com/0xAnalyst/webshell-watch) watches web roots
+> and access logs from outside the servers (Apache and IIS, nothing installed on them) and shows every
+> finding on one dashboard. This repository works on the Windows host itself. They cover different
+> layers and can run side by side.
 
 ---
 
 ## Repository structure
 
 ```
-WebshellDetection-WMI-Yara/
+WebshellDetectionWMIYara/
 ├── README.md
-├── index.html                         # GitHub Pages card view
+├── index.html                          # GitHub Pages card view
+├── WMIWebShellmonitor.ps1              # WMI subscription: run YARA on every new file in a folder
+├── rules.yar                           # The original 2017 rules (broad, noisy: see below)
 │
-├── existing/                          # Original detection files
-│   ├── WMIWebShellmonitor.ps1
-│   └── rules.yar
-│
-├── yara/                              # Static YARA rules
-│   ├── aspx_dinvoke.yar
-│   ├── aspx_assembly_load.yar
-│   ├── aspx_etw_amsi_patch.yar
-│   ├── aspx_syscall_stub.yar
-│   └── aspx_roslyn_eval.yar
-│
-├── wmi/                               # WMI behavioral monitors
-│   ├── WMIWebShellmonitor.ps1         # Enhanced original
-│   ├── WMIProcessChainMonitor.ps1
-│   └── WMINetworkMonitor.ps1
-│
-├── process-chain/                     # Process lineage rules
-│   ├── w3wp_child_process.yar
-│   ├── lolbin_from_iis.yar
-│   └── impersonation_from_iis.yar
-│
-├── memory/                            # In-memory scanning rules
-│   ├── reflective_pe_memory.yar
-│   └── ntdll_unhook_memory.yar
-│
-├── network/                           # Network-based detection
-│   ├── doh_c2_detection.yar
-│   └── websocket_persistence.yar
-│
-└── sigma/                             # Sigma rules for SIEM
-    ├── webshell_process_chain.yml
-    ├── iis_outbound_connection.yml
-    └── etw_amsi_tamper.yml
+└── yara/
+    ├── yara/                           # Static rules for ASPX files
+    │   ├── aspx_assembly_load.yar
+    │   ├── aspx_dinvoke.yar
+    │   ├── aspx_etw_amsi_patch.yar
+    │   ├── aspx_roslyn_eval.yar
+    │   └── aspx_syscall_stub.yar
+    ├── process-chain/                  # What the IIS worker (w3wp.exe) runs
+    │   ├── w3wp_child_process.yar
+    │   ├── lolbin_from_iis.yar
+    │   └── impersonation_from_iis.yar
+    ├── memory/                         # Process memory (yara -p / a memory dump)
+    │   └── reflective_pe_memory.yar
+    └── network/                        # Packet captures and proxy logs
+        └── network_detection.yar
 ```
 
 ---
 
 ## Detection layers
 
-| Layer | Method | Files | What it catches |
-|-------|--------|-------|-----------------|
-| Static | YARA file scan | `yara/` | Dynamic P/Invoke, Assembly.Load, ETW/AMSI patches, syscall stubs, Roslyn eval |
-| Behavioral | WMI event subscription | `wmi/` | File drops, anomalous child processes, unexpected outbound connections |
-| Process chain | YARA + Sysmon | `process-chain/` | w3wp.exe spawning shells, LOLBin abuse, token impersonation |
-| Memory | YARA -p (process scan) | `memory/` | Reflective PE loads, ntdll unhooking, MZ in non-image memory |
-| Network | YARA + NetFlow | `network/` | DoH C2 traffic, long-lived WebSocket from IIS |
-| SIEM | Sigma rules | `sigma/` | Cross-event correlation: process chain + network + tamper in Splunk/Elastic/Sentinel |
+| Layer | How it runs | Files | What it catches |
+|-------|-------------|-------|-----------------|
+| On file creation | WMI event subscription → YARA | `WMIWebShellmonitor.ps1` | A new file in a watched folder that matches the rules |
+| Static | YARA file scan | `yara/yara/` | Dynamic P/Invoke, Assembly.Load, ETW/AMSI patches, direct syscalls, Roslyn eval |
+| Process chain | YARA over process command lines / Sysmon output | `yara/process-chain/` | w3wp.exe spawning shells and recon tools, LOLBins, token impersonation |
+| Memory | `yara -p` / memory dumps | `yara/memory/` | Reflective PE loads, manually mapped PEs, a second clean ntdll |
+| Network | YARA over PCAPs or proxy logs | `yara/network/` | DoH C2, long-lived WebSockets from IIS, commands hidden in headers |
 
 ---
 
 ## YARA rules
 
-### Static file rules — `yara/`
+### Static file rules — `yara/yara/`
 
-| Rule file | Detects | ATT&CK |
-|-----------|---------|--------|
-| `aspx_dinvoke.yar` | Dynamic P/Invoke via GetProcAddress, no DllImport | T1106 · T1027 |
-| `aspx_assembly_load.yar` | Assembly.Load() + XOR decode loop | T1027 · T1620 |
-| `aspx_etw_amsi_patch.yar` | EtwEventWrite / AmsiScanBuffer byte-patch sequences | T1562.001 · T1562.006 |
-| `aspx_syscall_stub.yar` | Direct syscall stubs, Heaven's Gate patterns | T1055 · T1562.006 |
-| `aspx_roslyn_eval.yar` | CSharpScript.EvaluateAsync, Microsoft.CodeAnalysis imports | T1027.010 |
+| Rule file | Rules | Detects | ATT&CK |
+|-----------|-------|---------|--------|
+| `aspx_dinvoke.yar` | `ASPX_DynamicPInvoke_GetProcAddress`, `ASPX_DynamicPInvoke_XorObfuscated` | Win32 APIs resolved at runtime with GetProcAddress, no DllImport | T1106 · T1027 |
+| `aspx_assembly_load.yar` | `ASPX_AssemblyLoad_InMemory`, `ASPX_AssemblyLoad_XorEncoded` | Assembly.Load() from a byte array, with or without an XOR decode loop | T1620 · T1027 |
+| `aspx_etw_amsi_patch.yar` | `ASPX_ETW_Patch`, `ASPX_AMSI_Patch`, `ASPX_ETW_AMSI_Combined` | EtwEventWrite / AmsiScanBuffer byte patches | T1562.001 · T1562.006 |
+| `aspx_syscall_stub.yar` | `ASPX_DirectSyscall_Stub`, `ASPX_HeavensGate_WOW64` | Direct syscall stubs, Heaven's Gate WOW64 transitions | T1055 · T1562.006 |
+| `aspx_roslyn_eval.yar` | `ASPX_Roslyn_RuntimeCompile`, `ASPX_Roslyn_CompileAndLoad` | CSharpScript evaluation, Roslyn compile-to-memory then load | T1027.010 · T1620 |
 
-### Process chain rules — `process-chain/`
+### Process chain rules — `yara/process-chain/`
 
-| Rule file | Detects | ATT&CK |
-|-----------|---------|--------|
-| `w3wp_child_process.yar` | cmd.exe / powershell.exe / wscript.exe as w3wp.exe children | T1059.001 · T1059.003 |
-| `lolbin_from_iis.yar` | MSBuild, regsvr32, mshta, certutil, bitsadmin from IIS | T1127.001 · T1218 |
-| `impersonation_from_iis.yar` | Token impersonation, CreateProcessAsUser from IIS context | T1134.001 · T1548.002 |
+| Rule file | Rules | Detects | ATT&CK |
+|-----------|-------|---------|--------|
+| `w3wp_child_process.yar` | `W3WP_Spawns_Shell`, `W3WP_Spawns_Recon_Tool` | cmd.exe / powershell.exe / wscript.exe and discovery tools started by w3wp.exe | T1059.001 · T1059.003 · T1057 · T1018 |
+| `lolbin_from_iis.yar` | `LOLBin_From_IIS_Worker`, `MSBuild_Inline_Task_From_IIS` | MSBuild, regsvr32, mshta, certutil, bitsadmin from IIS | T1127.001 · T1218 |
+| `impersonation_from_iis.yar` | `ASPX_CreateProcessAsUser_Impersonate`, `ASPX_ShellExecuteEx_Runas` | CreateProcessAsUser with an impersonated token, ShellExecuteEx "runas" | T1134.001 · T1548.002 |
 
-### Memory rules — `memory/`
+### Memory rules — `yara/memory/`
 
-| Rule file | Detects | ATT&CK |
-|-----------|---------|--------|
-| `reflective_pe_memory.yar` | MZ/PE headers in non-image memory regions of w3wp.exe | T1620 · T1055 |
-| `ntdll_unhook_memory.yar` | Two ntdll base addresses in one process (fresh-mapped copy) | T1562.001 · T1055 |
+| Rule file | Rules | Detects | ATT&CK |
+|-----------|-------|---------|--------|
+| `reflective_pe_memory.yar` | `Memory_ReflectivePE_MZHeader`, `Memory_ManuallyMapped_PE`, `Memory_NtdllCleanCopy_Unhook` | MZ/PE headers outside mapped images, manually mapped PEs, a second clean ntdll.dll (hook bypass) | T1620 · T1055 · T1562.001 |
 
-### Network rules — `network/`
+### Network rules — `yara/network/`
 
-| Rule file | Detects | ATT&CK |
-|-----------|---------|--------|
-| `doh_c2_detection.yar` | High-entropy DNS names in DoH queries over port 443 | T1071.004 |
-| `websocket_persistence.yar` | Long-lived WebSocket upgrades from w3wp.exe to external hosts | T1071.001 |
+| Rule file | Rules | Detects | ATT&CK |
+|-----------|-------|---------|--------|
+| `network_detection.yar` | `Network_DnsOverHTTPS_C2`, `Network_WebSocket_LongLived_IIS`, `Network_HeaderBased_C2` | High-entropy DoH queries, persistent WebSockets from IIS, commands in User-Agent or custom headers | T1071.004 · T1071.001 |
+
+### The original rules — `rules.yar`
+
+Two rules from 2017 (`CMD`, `SQL`) that match on single strings such as `cmd.exe`, `eval(` or
+`system.data.sqlclient`. They catch crude webshells but also fire on plenty of legitimate ASP.NET code.
+Prefer the rules under `yara/` and keep `rules.yar` for triage.
 
 ---
 
-## WMI monitors — `wmi/`
+## WMI monitor — `WMIWebShellmonitor.ps1`
 
-| Script | Trigger | Alert |
-|--------|---------|-------|
-| `WMIWebShellmonitor.ps1` | New ASP/ASPX file in web root | YARA match → log + optional webhook |
-| `WMIProcessChainMonitor.ps1` | Child process creation from w3wp.exe | Anomalous child → log + alert |
-| `WMINetworkMonitor.ps1` | Outbound network connection from IIS PID | External connection → log + alert |
+The script registers a permanent WMI event subscription (filter, consumer and binding, all named
+`WebShellWatcher…`). Every 5 seconds WMI checks a folder for new files, and when one appears it runs
+YARA over the folder and writes the matches to a log file. It survives reboots.
 
 ### Setup
 
+1. Install [YARA for Windows](https://github.com/VirusTotal/yara/releases) and copy the rules beside it.
+2. Edit the paths in the script before running it. They are hard-coded:
+
+   | In the script | What it is |
+   |---------------|-----------|
+   | `c:\\\\monitorme` (in the WQL query) | The folder to watch, such as your web root. Backslashes are doubled twice. |
+   | `C:\monitor\yara\yara64.exe` | The YARA executable |
+   | `C:\monitor\yara\rules.yar` | The rules file. Point it at a file that includes the rules you want from `yara/` |
+   | `C:\monitorme` (in the command line) | The folder YARA scans: the same folder |
+   | `C:\test.txt` | The log file, overwritten on each run |
+
+3. Run it once in an elevated PowerShell:
+
 ```powershell
-# Set your paths
-$YaraPath    = "C:\tools\yara\yara64.exe"
-$RulesPath   = "C:\WebshellDetection\yara\"
-$WebRoot     = "C:\inetpub\wwwroot"
-$LogFile     = "C:\logs\webshell_detections.txt"
-$WebhookUrl  = "https://hooks.slack.com/services/YOUR/WEBHOOK"  # optional
+.\WMIWebShellmonitor.ps1
+```
 
-# Run the monitor (run as Administrator)
-.\wmi\WMIWebShellmonitor.ps1
+The subscription watches one folder, not its subfolders. Register one per folder you need.
+
+### Remove it
+
+```powershell
+Get-WmiObject -Namespace root\subscription -Class __FilterToConsumerBinding | Where-Object { $_.Filter -like '*WebShellWatcherfilter*' } | Remove-WmiObject
+Get-WmiObject -Namespace root\subscription -Class __EventFilter -Filter "Name='WebShellWatcherfilter'" | Remove-WmiObject
+Get-WmiObject -Namespace root\subscription -Class CommandLineEventConsumer -Filter "Name='WebShellWatcherconsumer'" | Remove-WmiObject
 ```
 
 ---
 
-## Sigma rules — `sigma/`
+## Coverage map
 
-| Rule file | Log source | Correlates | SIEM targets |
-|-----------|-----------|------------|--------------|
-| `webshell_process_chain.yml` | Sysmon EID 1 | w3wp.exe → shell/LOLBin spawn | Splunk, Elastic, Sentinel |
-| `iis_outbound_connection.yml` | Sysmon EID 3 | w3wp.exe → external outbound | Splunk, Elastic, Sentinel |
-| `etw_amsi_tamper.yml` | Security EID 4656/4657 | AMSI registry access + ETW session modification | Splunk, Elastic, Sentinel |
+How each technique in a test set of ASPX webshells is detected here:
 
-### Convert Sigma to your SIEM
-
-```bash
-# Splunk
-sigma convert -t splunk sigma/webshell_process_chain.yml
-
-# Elastic
-sigma convert -t eql sigma/iis_outbound_connection.yml
-
-# Microsoft Sentinel
-sigma convert -t kusto sigma/etw_amsi_tamper.yml
-```
-
----
-
-## Coverage map vs webshells repo
-
-| Webshell technique | Detection method | Rule |
-|-------------------|-----------------|------|
+| Webshell technique | Detection method | Rule file |
+|--------------------|------------------|-----------|
 | `CreateProcess_Dynamic.aspx` | Static YARA | `aspx_dinvoke.yar` |
 | `WinExec_Syscall.aspx` | Static YARA | `aspx_syscall_stub.yar` |
-| `ShellExecuteEx_Runas.aspx` | Process chain | `impersonation_from_iis.yar` |
-| `NtCreateProcess_Unhook.aspx` | Memory scan | `ntdll_unhook_memory.yar` |
-| `CreateProcessAsUser_Impersonate.aspx` | Process chain | `impersonation_from_iis.yar` |
+| `ShellExecuteEx_Runas.aspx` | Static YARA | `impersonation_from_iis.yar` |
+| `NtCreateProcess_Unhook.aspx` | Memory scan | `reflective_pe_memory.yar` |
+| `CreateProcessAsUser_Impersonate.aspx` | Static YARA | `impersonation_from_iis.yar` |
 | `WMI_Com_ETW_AMSI_Patch.aspx` | Static YARA | `aspx_etw_amsi_patch.yar` |
 | `InMemory_Assembly_XOR.aspx` | Static YARA | `aspx_assembly_load.yar` |
-| `COMShell.aspx` | Behavioral WMI | `WMIProcessChainMonitor.ps1` |
-| `DoHShell.aspx` | Network YARA | `doh_c2_detection.yar` |
-| `WebSocketShell.aspx` | Network YARA | `websocket_persistence.yar` |
+| `COMShell.aspx` | Process chain | `w3wp_child_process.yar` |
+| `DoHShell.aspx` | Network YARA | `network_detection.yar` |
+| `WebSocketShell.aspx` | Network YARA | `network_detection.yar` |
 | `ETWPatchShell.aspx` | Static YARA | `aspx_etw_amsi_patch.yar` |
 | `ReflectivePEShell.aspx` | Memory scan | `reflective_pe_memory.yar` |
 
 ---
 
+## Credits
+
+`rules.yar` (2017): Ahmed Shawky.
+
 ## References
 
 - [MITRE ATT&CK — Web Shell T1505.003](https://attack.mitre.org/techniques/T1505/003/)
-- [Sigma Rules — SigmaHQ](https://github.com/SigmaHQ/sigma)
 - [YARA Documentation](https://yara.readthedocs.io/)
 - [NSA/CISA Web Shell Advisory](https://media.defense.gov/2020/Jun/09/2002313081/-1/-1/0/CSI-DETECT-AND-PREVENT-WEB-SHELL-MALWARE-20200422.PDF)
 - [Sysmon Configuration — SwiftOnSecurity](https://github.com/SwiftOnSecurity/sysmon-config)
