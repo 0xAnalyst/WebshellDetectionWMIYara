@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>0xAnalyst / WebshellDetection-WMI-Yara</title>
+<title>0xAnalyst / WebshellDetectionWMIYara</title>
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
   :root {
@@ -48,6 +48,8 @@
   .b-ps    { background: var(--c-ps-bg);   color: var(--c-ps);      border-color: var(--c-ps-border); }
   .b-edr   { background: var(--c-edr-bg);  color: var(--c-edr);     border-color: var(--c-edr-border); }
   .b-new   { background: var(--c-new-bg);  color: var(--c-new);     border-color: var(--c-new-border); }
+  .companion { display: block; background: var(--bg); border: 0.5px solid var(--c-new-border); border-radius: var(--radius-lg); padding: 14px 16px; margin-bottom: 1.5rem; font-size: 13px; color: var(--text2); line-height: 1.6; text-decoration: none; }
+  .companion b { color: var(--c-new); font-weight: 500; }
   .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 1.5rem; }
   .stat { background: var(--bg3); border-radius: var(--radius); padding: 12px 14px; }
   .stat-val { font-size: 22px; font-weight: 500; }
@@ -82,239 +84,157 @@
 <div class="wrap">
 
   <div class="hero">
-    <div class="repo-path"><a href="https://github.com/0xAnalyst">0xAnalyst</a> / WebshellDetection-WMI-Yara</div>
-    <h1>WebshellDetection-WMI-Yara</h1>
-    <p>Webshell detection using WMI permanent event subscriptions, YARA rules, Sigma rules, and PowerShell monitors. Covers static file scanning, behavioral telemetry, process chain analysis, memory scanning, and SIEM correlation.</p>
+    <div class="repo-path"><a href="https://github.com/0xAnalyst">0xAnalyst</a> / WebshellDetectionWMIYara</div>
+    <h1>WebshellDetectionWMIYara</h1>
+    <p>ASPX webshell detection on the IIS host itself: a WMI permanent event subscription that runs YARA whenever a file lands in a web root, plus YARA rules for ASPX tradecraft, the IIS worker's process chain, process memory and network captures.</p>
     <div class="badges">
       <span class="badge b-gray">Threat hunting</span>
       <span class="badge b-gray">IIS / ASPX</span>
       <span class="badge b-yara">YARA</span>
-      <span class="badge b-sigma">Sigma</span>
       <span class="badge b-wmi">WMI</span>
       <span class="badge b-ps">PowerShell</span>
+      <span class="badge b-gray">MIT licence</span>
     </div>
   </div>
 
-  <div class="stats">
-    <div class="stat"><div class="stat-val">18</div><div class="stat-lbl">Detection rules</div></div>
-    <div class="stat"><div class="stat-val">6</div><div class="stat-lbl">Categories</div></div>
-    <div class="stat"><div class="stat-val">12</div><div class="stat-lbl">ATT&CK TTPs</div></div>
-    <div class="stat"><div class="stat-val">4</div><div class="stat-lbl">Detection layers</div></div>
-  </div>
+  <a class="companion" href="https://github.com/0xAnalyst/webshell-watch"><b>Companion project: Webshell Watch →</b><br>Watches web roots and access logs from outside the servers (Apache and IIS, nothing installed on them) and shows every finding on one dashboard. This repository works on the Windows host itself; they can run side by side.</a>
 
-  <div class="legend">
-    <span>Rule type:</span>
-    <span class="badge b-yara">YARA</span>
-    <span class="badge b-sigma">Sigma</span>
-    <span class="badge b-wmi">WMI</span>
-    <span class="badge b-ps">PowerShell</span>
-    <span class="badge b-new">New</span>
+  <div class="stats">
+    <div class="stat"><div class="stat-val">21</div><div class="stat-lbl">YARA rules in yara/</div></div>
+    <div class="stat"><div class="stat-val">10</div><div class="stat-lbl">Rule files</div></div>
+    <div class="stat"><div class="stat-val">18</div><div class="stat-lbl">ATT&amp;CK techniques</div></div>
+    <div class="stat"><div class="stat-val">5</div><div class="stat-lbl">Detection layers</div></div>
   </div>
 
   <div class="filters">
     <span class="filter-lbl">Filter:</span>
     <button class="filter-btn active" onclick="filter('all',this)">All</button>
-    <button class="filter-btn" onclick="filter('existing',this)">Existing</button>
+    <button class="filter-btn" onclick="filter('wmi',this)">WMI monitor</button>
     <button class="filter-btn" onclick="filter('static',this)">Static / YARA</button>
-    <button class="filter-btn" onclick="filter('behavioral',this)">Behavioral</button>
     <button class="filter-btn" onclick="filter('process',this)">Process chain</button>
     <button class="filter-btn" onclick="filter('memory',this)">Memory</button>
     <button class="filter-btn" onclick="filter('network',this)">Network</button>
-    <button class="filter-btn" onclick="filter('sigma',this)">Sigma / SIEM</button>
   </div>
 
-  <div class="section" id="sec-existing">
+  <div class="section" id="sec-wmi">
     <div class="section-header">
-      <span class="section-icon">📁</span>
-      <span class="section-title">Existing detection</span>
+      <span class="section-icon">📡</span>
+      <span class="section-title">WMI monitor and original rules</span>
+      <span class="section-path">/</span>
       <span class="section-count">2 files</span>
     </div>
     <div class="card-grid">
-      <a class="card" data-cat="existing" href="https://github.com/0xAnalyst/WebshellDetection-WMI-Yara/blob/master/WMIWebShellmonitor.ps1">
+      <a class="card" data-cat="wmi" href="https://github.com/0xAnalyst/WebshellDetectionWMIYara/blob/master/WMIWebShellmonitor.ps1">
         <div class="card-tags"><span class="badge b-wmi">WMI</span><span class="badge b-ps">PowerShell</span></div>
         <div class="card-name">WMIWebShellmonitor.ps1</div>
-        <div class="card-desc">WMI permanent event subscription — monitors web folder for new ASP/ASPX drops, triggers YARA scan on creation. Logs results to file.</div>
+        <div class="card-desc">WMI permanent event subscription: every 5 seconds it checks a folder for new files and runs YARA over it, logging matches to a file. Survives reboots. Paths are set in the script.</div>
         <div class="card-footer"><span class="mitre">T1505.003</span><span class="gh-link">View →</span></div>
       </a>
-      <a class="card" data-cat="existing" href="https://github.com/0xAnalyst/WebshellDetection-WMI-Yara/blob/master/rules.yar">
+      <a class="card" data-cat="wmi" href="https://github.com/0xAnalyst/WebshellDetectionWMIYara/blob/master/rules.yar">
         <div class="card-tags"><span class="badge b-yara">YARA</span></div>
         <div class="card-name">rules.yar</div>
-        <div class="card-desc">Static YARA ruleset covering common PHP/ASP webshell string patterns, eval chains, and encoded payloads (built by lnxg33k).</div>
+        <div class="card-desc">The original 2017 rules by Ahmed Shawky (lnxg33k): two broad ASP rules on strings such as cmd.exe, eval( and system.data.sqlclient. Good for triage; noisy on legitimate ASP.NET.</div>
         <div class="card-footer"><span class="mitre">T1505.003</span><span class="gh-link">View →</span></div>
       </a>
     </div>
   </div>
-
   <div class="section" id="sec-static">
     <div class="section-header">
       <span class="section-icon">🔍</span>
       <span class="section-title">Static / YARA rules</span>
-      <span class="section-path">yara/</span>
-      <span class="section-count">5 rules</span>
+      <span class="section-path">yara/yara/</span>
+      <span class="section-count">5 files · 11 rules</span>
     </div>
     <div class="card-grid">
-      <a class="card" data-cat="static" href="https://github.com/0xAnalyst/WebshellDetection-WMI-Yara/blob/master/yara/aspx_dinvoke.yar">
-        <div class="card-tags"><span class="badge b-new">New</span><span class="badge b-yara">YARA</span></div>
+      <a class="card" data-cat="static" href="https://github.com/0xAnalyst/WebshellDetectionWMIYara/blob/master/yara/yara/aspx_dinvoke.yar">
+        <div class="card-tags"><span class="badge b-yara">YARA</span></div>
         <div class="card-name">aspx_dinvoke.yar</div>
-        <div class="card-desc">Detects dynamic P/Invoke via GetProcAddress patterns — catches CreateProcess_Dynamic.aspx and similar runtime API resolution without DllImport.</div>
+        <div class="card-desc">Win32 APIs resolved at runtime via GetProcAddress with no DllImport, including XOR-obfuscated API names.</div>
         <div class="card-footer"><span class="mitre">T1106 · T1027</span><span class="gh-link">View →</span></div>
       </a>
-      <a class="card" data-cat="static" href="https://github.com/0xAnalyst/WebshellDetection-WMI-Yara/blob/master/yara/aspx_assembly_load.yar">
-        <div class="card-tags"><span class="badge b-new">New</span><span class="badge b-yara">YARA</span></div>
+      <a class="card" data-cat="static" href="https://github.com/0xAnalyst/WebshellDetectionWMIYara/blob/master/yara/yara/aspx_assembly_load.yar">
+        <div class="card-tags"><span class="badge b-yara">YARA</span></div>
         <div class="card-name">aspx_assembly_load.yar</div>
-        <div class="card-desc">Detects Assembly.Load() combined with XOR decode loops — catches in-memory reflective .NET loading without touching disk.</div>
-        <div class="card-footer"><span class="mitre">T1027 · T1620</span><span class="gh-link">View →</span></div>
+        <div class="card-desc">Assembly.Load() from a byte array, with or without an XOR decode loop: in-memory .NET loading with no disk write.</div>
+        <div class="card-footer"><span class="mitre">T1620 · T1027</span><span class="gh-link">View →</span></div>
       </a>
-      <a class="card" data-cat="static" href="https://github.com/0xAnalyst/WebshellDetection-WMI-Yara/blob/master/yara/aspx_etw_amsi_patch.yar">
-        <div class="card-tags"><span class="badge b-new">New</span><span class="badge b-yara">YARA</span></div>
+      <a class="card" data-cat="static" href="https://github.com/0xAnalyst/WebshellDetectionWMIYara/blob/master/yara/yara/aspx_etw_amsi_patch.yar">
+        <div class="card-tags"><span class="badge b-yara">YARA</span></div>
         <div class="card-name">aspx_etw_amsi_patch.yar</div>
-        <div class="card-desc">Detects byte-patch sequences targeting EtwEventWrite and AmsiScanBuffer — catches in-process telemetry blinding before execution.</div>
+        <div class="card-desc">Byte patches to EtwEventWrite and AmsiScanBuffer, alone or together: in-process telemetry blinding before execution.</div>
         <div class="card-footer"><span class="mitre">T1562.001 · T1562.006</span><span class="gh-link">View →</span></div>
       </a>
-      <a class="card" data-cat="static" href="https://github.com/0xAnalyst/WebshellDetection-WMI-Yara/blob/master/yara/aspx_syscall_stub.yar">
-        <div class="card-tags"><span class="badge b-new">New</span><span class="badge b-yara">YARA</span></div>
+      <a class="card" data-cat="static" href="https://github.com/0xAnalyst/WebshellDetectionWMIYara/blob/master/yara/yara/aspx_syscall_stub.yar">
+        <div class="card-tags"><span class="badge b-yara">YARA</span></div>
         <div class="card-name">aspx_syscall_stub.yar</div>
-        <div class="card-desc">Detects direct syscall stubs and Heaven's Gate patterns embedded in ASPX — catches NtCreateProcess direct invocation bypassing ntdll hooks.</div>
+        <div class="card-desc">Direct syscall stubs and Heaven's Gate WOW64 far-calls embedded in ASPX to bypass ntdll hooks.</div>
         <div class="card-footer"><span class="mitre">T1055 · T1562.006</span><span class="gh-link">View →</span></div>
       </a>
-      <a class="card" data-cat="static" href="https://github.com/0xAnalyst/WebshellDetection-WMI-Yara/blob/master/yara/aspx_roslyn_eval.yar">
-        <div class="card-tags"><span class="badge b-new">New</span><span class="badge b-yara">YARA</span></div>
+      <a class="card" data-cat="static" href="https://github.com/0xAnalyst/WebshellDetectionWMIYara/blob/master/yara/yara/aspx_roslyn_eval.yar">
+        <div class="card-tags"><span class="badge b-yara">YARA</span></div>
         <div class="card-name">aspx_roslyn_eval.yar</div>
-        <div class="card-desc">Detects CSharpScript.EvaluateAsync and Microsoft.CodeAnalysis imports — catches Roslyn runtime compile-and-run patterns with no disk artifact.</div>
-        <div class="card-footer"><span class="mitre">T1027.010</span><span class="gh-link">View →</span></div>
+        <div class="card-desc">Roslyn CSharpScript evaluation and compile-to-memory-then-load: C# compiled and run at runtime with no disk artifact.</div>
+        <div class="card-footer"><span class="mitre">T1027.010 · T1620</span><span class="gh-link">View →</span></div>
       </a>
     </div>
   </div>
-
-  <div class="section" id="sec-behavioral">
-    <div class="section-header">
-      <span class="section-icon">📡</span>
-      <span class="section-title">Behavioral / WMI monitors</span>
-      <span class="section-path">wmi/</span>
-      <span class="section-count">3 scripts</span>
-    </div>
-    <div class="card-grid">
-      <a class="card" data-cat="behavioral" href="https://github.com/0xAnalyst/WebshellDetection-WMI-Yara/blob/master/wmi/WMIWebShellmonitor.ps1">
-        <div class="card-tags"><span class="badge b-wmi">WMI</span><span class="badge b-ps">PowerShell</span></div>
-        <div class="card-name">WMIWebShellmonitor.ps1</div>
-        <div class="card-desc">Enhanced version of the original — adds hash logging, severity triage, and alert-on-match with Slack/email webhook support.</div>
-        <div class="card-footer"><span class="mitre">T1505.003</span><span class="gh-link">View →</span></div>
-      </a>
-      <a class="card" data-cat="behavioral" href="https://github.com/0xAnalyst/WebshellDetection-WMI-Yara/blob/master/wmi/WMIProcessChainMonitor.ps1">
-        <div class="card-tags"><span class="badge b-new">New</span><span class="badge b-wmi">WMI</span><span class="badge b-ps">PowerShell</span></div>
-        <div class="card-name">WMIProcessChainMonitor.ps1</div>
-        <div class="card-desc">WMI __InstanceCreationEvent on Win32_Process — alerts on anomalous child processes spawned from w3wp.exe or IIS worker processes.</div>
-        <div class="card-footer"><span class="mitre">T1059 · T1106</span><span class="gh-link">View →</span></div>
-      </a>
-      <a class="card" data-cat="behavioral" href="https://github.com/0xAnalyst/WebshellDetection-WMI-Yara/blob/master/wmi/WMINetworkMonitor.ps1">
-        <div class="card-tags"><span class="badge b-new">New</span><span class="badge b-wmi">WMI</span><span class="badge b-ps">PowerShell</span></div>
-        <div class="card-name">WMINetworkMonitor.ps1</div>
-        <div class="card-desc">Monitors Win32_NetworkConnection events from IIS worker PIDs — flags unexpected outbound connections from w3wp.exe to external hosts.</div>
-        <div class="card-footer"><span class="mitre">T1071.001 · T1071.004</span><span class="gh-link">View →</span></div>
-      </a>
-    </div>
-  </div>
-
   <div class="section" id="sec-process">
     <div class="section-header">
       <span class="section-icon">🌲</span>
       <span class="section-title">Process chain detection</span>
-      <span class="section-path">process-chain/</span>
-      <span class="section-count">3 rules</span>
+      <span class="section-path">yara/process-chain/</span>
+      <span class="section-count">3 files · 6 rules</span>
     </div>
     <div class="card-grid">
-      <a class="card" data-cat="process" href="https://github.com/0xAnalyst/WebshellDetection-WMI-Yara/blob/master/process-chain/w3wp_child_process.yar">
-        <div class="card-tags"><span class="badge b-new">New</span><span class="badge b-yara">YARA</span></div>
+      <a class="card" data-cat="process" href="https://github.com/0xAnalyst/WebshellDetectionWMIYara/blob/master/yara/process-chain/w3wp_child_process.yar">
+        <div class="card-tags"><span class="badge b-yara">YARA</span></div>
         <div class="card-name">w3wp_child_process.yar</div>
-        <div class="card-desc">Detects cmd.exe, powershell.exe, wscript.exe, and cscript.exe as direct children of w3wp.exe — the classic webshell process chain indicator.</div>
-        <div class="card-footer"><span class="mitre">T1059.001 · T1059.003</span><span class="gh-link">View →</span></div>
+        <div class="card-desc">cmd.exe, powershell.exe, wscript.exe and reconnaissance tools started by w3wp.exe: the classic webshell process chain.</div>
+        <div class="card-footer"><span class="mitre">T1059.001 · T1059.003 · T1057 · T1018</span><span class="gh-link">View →</span></div>
       </a>
-      <a class="card" data-cat="process" href="https://github.com/0xAnalyst/WebshellDetection-WMI-Yara/blob/master/process-chain/lolbin_from_iis.yar">
-        <div class="card-tags"><span class="badge b-new">New</span><span class="badge b-yara">YARA</span></div>
+      <a class="card" data-cat="process" href="https://github.com/0xAnalyst/WebshellDetectionWMIYara/blob/master/yara/process-chain/lolbin_from_iis.yar">
+        <div class="card-tags"><span class="badge b-yara">YARA</span></div>
         <div class="card-name">lolbin_from_iis.yar</div>
-        <div class="card-desc">Detects LOLBin abuse (MSBuild, regsvr32, mshta, certutil, bitsadmin) launched from IIS worker process context.</div>
+        <div class="card-desc">LOLBins (MSBuild inline tasks, regsvr32, mshta, certutil, bitsadmin) launched from the IIS worker.</div>
         <div class="card-footer"><span class="mitre">T1127.001 · T1218</span><span class="gh-link">View →</span></div>
       </a>
-      <a class="card" data-cat="process" href="https://github.com/0xAnalyst/WebshellDetection-WMI-Yara/blob/master/process-chain/impersonation_from_iis.yar">
-        <div class="card-tags"><span class="badge b-new">New</span><span class="badge b-yara">YARA</span></div>
+      <a class="card" data-cat="process" href="https://github.com/0xAnalyst/WebshellDetectionWMIYara/blob/master/yara/process-chain/impersonation_from_iis.yar">
+        <div class="card-tags"><span class="badge b-yara">YARA</span></div>
         <div class="card-name">impersonation_from_iis.yar</div>
-        <div class="card-desc">Detects token impersonation and CreateProcessAsUser calls originating from IIS — targets ShellExecuteEx_Runas and impersonation shells.</div>
+        <div class="card-desc">CreateProcessAsUser with an impersonated token, and ShellExecuteEx with the runas verb, from ASPX.</div>
         <div class="card-footer"><span class="mitre">T1134.001 · T1548.002</span><span class="gh-link">View →</span></div>
       </a>
     </div>
   </div>
-
   <div class="section" id="sec-memory">
     <div class="section-header">
       <span class="section-icon">🧠</span>
       <span class="section-title">Memory scanning</span>
-      <span class="section-path">memory/</span>
-      <span class="section-count">2 rules</span>
+      <span class="section-path">yara/memory/</span>
+      <span class="section-count">1 file · 3 rules</span>
     </div>
     <div class="card-grid">
-      <a class="card" data-cat="memory" href="https://github.com/0xAnalyst/WebshellDetection-WMI-Yara/blob/master/memory/reflective_pe_memory.yar">
-        <div class="card-tags"><span class="badge b-new">New</span><span class="badge b-yara">YARA</span></div>
+      <a class="card" data-cat="memory" href="https://github.com/0xAnalyst/WebshellDetectionWMIYara/blob/master/yara/memory/reflective_pe_memory.yar">
+        <div class="card-tags"><span class="badge b-yara">YARA</span></div>
         <div class="card-name">reflective_pe_memory.yar</div>
-        <div class="card-desc">Scans process memory (via YARA -p flag) for MZ/PE headers in non-image memory regions — catches reflective PE loads with no disk artifact.</div>
-        <div class="card-footer"><span class="mitre">T1620 · T1055</span><span class="gh-link">View →</span></div>
-      </a>
-      <a class="card" data-cat="memory" href="https://github.com/0xAnalyst/WebshellDetection-WMI-Yara/blob/master/memory/ntdll_unhook_memory.yar">
-        <div class="card-tags"><span class="badge b-new">New</span><span class="badge b-yara">YARA</span></div>
-        <div class="card-name">ntdll_unhook_memory.yar</div>
-        <div class="card-desc">Detects fresh ntdll mapped alongside the hooked copy — two ntdll base addresses in a single process indicates an unhooking attempt.</div>
-        <div class="card-footer"><span class="mitre">T1562.001 · T1055</span><span class="gh-link">View →</span></div>
+        <div class="card-desc">Run with yara -p or on a dump: MZ/PE headers outside mapped images, manually mapped PEs, and a second clean ntdll.dll (hook bypass).</div>
+        <div class="card-footer"><span class="mitre">T1620 · T1055 · T1562.001</span><span class="gh-link">View →</span></div>
       </a>
     </div>
   </div>
-
   <div class="section" id="sec-network">
     <div class="section-header">
       <span class="section-icon">🌐</span>
       <span class="section-title">Network detection</span>
-      <span class="section-path">network/</span>
-      <span class="section-count">2 rules</span>
+      <span class="section-path">yara/network/</span>
+      <span class="section-count">1 file · 3 rules</span>
     </div>
     <div class="card-grid">
-      <a class="card" data-cat="network" href="https://github.com/0xAnalyst/WebshellDetection-WMI-Yara/blob/master/network/doh_c2_detection.yar">
-        <div class="card-tags"><span class="badge b-new">New</span><span class="badge b-yara">YARA</span></div>
-        <div class="card-name">doh_c2_detection.yar</div>
-        <div class="card-desc">YARA rule for network traffic — detects DNS-over-HTTPS query patterns with encoded payloads in the name field exceeding normal domain entropy.</div>
-        <div class="card-footer"><span class="mitre">T1071.004</span><span class="gh-link">View →</span></div>
-      </a>
-      <a class="card" data-cat="network" href="https://github.com/0xAnalyst/WebshellDetection-WMI-Yara/blob/master/network/websocket_persistence.yar">
-        <div class="card-tags"><span class="badge b-new">New</span><span class="badge b-yara">YARA</span></div>
-        <div class="card-name">websocket_persistence.yar</div>
-        <div class="card-desc">Detects long-lived WebSocket upgrade handshakes from IIS processes — flags persistent bidirectional channels from w3wp.exe to external hosts.</div>
-        <div class="card-footer"><span class="mitre">T1071.001</span><span class="gh-link">View →</span></div>
-      </a>
-    </div>
-  </div>
-
-  <div class="section" id="sec-sigma">
-    <div class="section-header">
-      <span class="section-icon">📊</span>
-      <span class="section-title">Sigma / SIEM rules</span>
-      <span class="section-path">sigma/</span>
-      <span class="section-count">3 rules</span>
-    </div>
-    <div class="card-grid">
-      <a class="card" data-cat="sigma" href="https://github.com/0xAnalyst/WebshellDetection-WMI-Yara/blob/master/sigma/webshell_process_chain.yml">
-        <div class="card-tags"><span class="badge b-new">New</span><span class="badge b-sigma">Sigma</span></div>
-        <div class="card-name">webshell_process_chain.yml</div>
-        <div class="card-desc">Sigma rule correlating Sysmon EID 1 events — w3wp.exe spawning cmd, powershell, wscript, mshta, or any LOLBin. Maps to Splunk, Elastic, and Sentinel.</div>
-        <div class="card-footer"><span class="mitre">T1059 · T1505.003</span><span class="gh-link">View →</span></div>
-      </a>
-      <a class="card" data-cat="sigma" href="https://github.com/0xAnalyst/WebshellDetection-WMI-Yara/blob/master/sigma/iis_outbound_connection.yml">
-        <div class="card-tags"><span class="badge b-new">New</span><span class="badge b-sigma">Sigma</span></div>
-        <div class="card-name">iis_outbound_connection.yml</div>
-        <div class="card-desc">Sigma rule on Sysmon EID 3 — unexpected outbound network connections initiated by w3wp.exe to non-local destinations.</div>
-        <div class="card-footer"><span class="mitre">T1071.001 · T1071.004</span><span class="gh-link">View →</span></div>
-      </a>
-      <a class="card" data-cat="sigma" href="https://github.com/0xAnalyst/WebshellDetection-WMI-Yara/blob/master/sigma/etw_amsi_tamper.yml">
-        <div class="card-tags"><span class="badge b-new">New</span><span class="badge b-sigma">Sigma</span></div>
-        <div class="card-name">etw_amsi_tamper.yml</div>
-        <div class="card-desc">Sigma rule correlating EID 4656/4657 registry access on AMSI provider keys and ETW session modification events in the same process context.</div>
-        <div class="card-footer"><span class="mitre">T1562.001 · T1562.006</span><span class="gh-link">View →</span></div>
+      <a class="card" data-cat="network" href="https://github.com/0xAnalyst/WebshellDetectionWMIYara/blob/master/yara/network/network_detection.yar">
+        <div class="card-tags"><span class="badge b-yara">YARA</span></div>
+        <div class="card-name">network_detection.yar</div>
+        <div class="card-desc">Over packet captures or proxy logs: high-entropy DNS-over-HTTPS queries, long-lived WebSockets from IIS, and commands hidden in User-Agent or custom headers.</div>
+        <div class="card-footer"><span class="mitre">T1071.004 · T1071.001</span><span class="gh-link">View →</span></div>
       </a>
     </div>
   </div>

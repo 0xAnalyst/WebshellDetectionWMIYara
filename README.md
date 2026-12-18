@@ -7,6 +7,7 @@ process chain, process memory and network captures.
 ![Threat Hunting](https://img.shields.io/badge/purpose-threat%20hunting-blue)
 ![Platform](https://img.shields.io/badge/platform-IIS%20%2F%20Windows-lightgrey)
 ![YARA](https://img.shields.io/badge/rules-YARA-green)
+![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
 > **Companion project:** [Webshell Watch](https://github.com/0xAnalyst/webshell-watch) watches web roots
 > and access logs from outside the servers (Apache and IIS, nothing installed on them) and shows every
@@ -155,7 +156,11 @@ How each technique in a test set of ASPX webshells is detected here:
 
 ## Credits
 
-`rules.yar` (2017): Ahmed Shawky.
+`rules.yar` (2017): Ahmed Shawky (lnxg33k).
+
+## Licence
+
+MIT (`LICENSE`).
 
 ## References
 
